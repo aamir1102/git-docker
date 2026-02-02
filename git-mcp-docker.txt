@@ -1,0 +1,73 @@
+docker login
+
+docker pull ghcr.io/github/github-mcp-server
+
+# Web Framework & Server
+fastapi
+uvicorn
+pydantic
+python-dotenv
+
+# LLM & Orchestration
+langchain
+langchain-openai
+langchain-community
+langchain-google-genai
+langchain-groq
+
+
+langchain-mcp-adapters
+langgraph
+
+
+import asyncio
+from langchain_groq import ChatGroq
+from langchain_mcp_adapters.client import MultiServerMCPClient
+from langgraph.prebuilt import create_react_agent
+from dotenv import load_dotenv
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_core.prompts import ChatPromptTemplate
+
+load_dotenv()
+
+async def main():
+    # 1. Define the GitHub MCP Server configuration
+    # We use 'docker run' as the command to launch the server
+    # The '-i' flag is crucial for stdio communication
+    mcp_config = {
+        "github": {
+            "command": "docker",
+            "args": [
+                "run", 
+                "-i", 
+                "--rm", 
+                "-e", "GITHUB_PERSONAL_ACCESS_TOKEN=", 
+                "ghcr.io/github/github-mcp-server"
+            ],
+            "transport": "stdio",
+        }
+    }
+
+    client = MultiServerMCPClient(mcp_config)
+
+    # 2. Initialize the MCP Client
+    # 3. Pull the tools from the GitHub server
+    tools = await client.get_tools()
+    # print(tools)
+    
+    # 4. Set up your LLM
+    model =ChatGoogleGenerativeAI(model="models/gemini-2.0-flash")
+    # model = ChatGroq(model="qwen/qwen3-32b")
+
+    # 5. Create a LangGraph Agent with the GitHub tools
+    agent = create_react_agent(model, tools)
+
+    # 6. Execute a query
+    inputs = {"messages": [("user", "What are the last 3 issues in the repository 'langchain-ai/langchain'?")]}
+    
+    async for event in agent.astream(inputs):
+        for value in event.values():
+            print("Assistant:", value["messages"][-1].content)
+
+if __name__ == "__main__":
+    asyncio.run(main())
